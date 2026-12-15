@@ -2,7 +2,8 @@ from pathlib import Path
 import pandas as pd
 import joblib
 import matplotlib.pyplot as plt
-from sklearn.metrics import classification_report, roc_auc_score, confusion_matrix
+from sklearn.metrics import classification_report, roc_auc_score, confusion_matrix, average_precision_score
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
@@ -72,6 +73,21 @@ if y_test.nunique() == 2:
 else:
     report_lines.append("Final test ROC-AUC: undefined (test period has only one class)")
 report_lines.append(f"Confusion Matrix:\n{confusion_matrix(y_test, test_preds, labels=[0, 1])}")
+
+# Fixed reference classifier: fitted on training data, never a selection candidate.
+baseline = DummyClassifier(strategy="most_frequent")
+baseline.fit(X_train, y_train)
+baseline_preds = baseline.predict(X_test)
+baseline_probs = baseline.predict_proba(X_test)[:, list(baseline.classes_).index(1)]
+report_lines.append(f"Test incident prevalence: {y_test.mean():.4f}")
+report_lines.append("\nMAJORITY-CLASS REFERENCE (not a selection candidate)")
+report_lines.append(classification_report(y_test, baseline_preds, labels=[0, 1], zero_division=0))
+if y_test.nunique() == 2:
+    report_lines.append(f"Baseline average precision: {average_precision_score(y_test, baseline_probs):.4f}")
+    report_lines.append(f"Selected model average precision: {average_precision_score(y_test, test_probs):.4f}")
+else:
+    report_lines.append("Average precision comparison omitted (test period has only one class)")
+
 
 joblib.dump(best_model, MODELS / "incident_prediction_model.joblib")
 (OUTPUTS / "model_report.txt").write_text("\n".join(report_lines), encoding="utf-8")
